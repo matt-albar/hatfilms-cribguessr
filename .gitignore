@@ -1,0 +1,15 @@
+# R session files
+.RData
+.Rhistory
+.Rproj.user/
+win-library/
+
+# Not part of the site
+docs/*.pdf
+data/transcripts/
+data/~$*
+
+# Old exploratory figures (superseded by figures/ from R/analysis.R)
+figures/Actual vs Predicted*.png
+figures/Score_by_Price_Tier.png
+.claude/
