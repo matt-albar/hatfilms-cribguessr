@@ -79,6 +79,30 @@ footer { color: var(--ink2); font-size: 14px; border-top: 1px solid var(--grid);
 .muted { color: var(--ink2); }
 .legend-inline { display: inline-flex; align-items: center; gap: 6px; margin-right: 14px; font-size: 13px; color: var(--ink2); }
 .sw { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+@media (max-width: 640px) {
+  header.hero { padding: 60px 16px 40px; }
+  .kicker { white-space: normal; }
+  main { padding: 0 16px 60px; }
+  section { margin-top: 44px; }
+  .card { padding: 14px 12px; }
+  .chart { height: 380px; }
+  .chart.short { height: 340px; }
+  #map { height: 300px; }
+  .chart, .chart * { touch-action: pan-y !important; }
+  .seg button, .theme-toggle { min-height: 42px; }
+  .theme-toggle { top: 10px; }
+  input[type=search] { font-size: 16px; min-height: 44px; width: 100%; }
+  .pill, #dataTbl td:nth-child(2) { white-space: nowrap; }
+  #dataTbl td:nth-child(5) { min-width: 190px; }
+  .tablewrap { max-height: 70vh; }
+  /* closest / furthest lists: address on its own line, price and miss underneath */
+  #bestTbl tr, #worstTbl tr { display: grid; grid-template-columns: 1fr auto 44px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--grid); }
+  #bestTbl td, #worstTbl td { border: 0; padding: 2px 4px; text-align: left; }
+  #bestTbl td:first-child, #worstTbl td:first-child { grid-column: 1 / -1; }
+  #bestTbl td a, #worstTbl td a { display: grid; place-items: center; min-height: 40px; }
+}
+.tapnote { display: none; }
+@media (max-width: 640px) { .tapnote { display: block; margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; background: var(--page); color: var(--ink2); font-size: 14px; line-height: 1.45; } .tapnote a { display: inline-block; padding: 8px 0; } }
 </style>
 </head>
 <body>
@@ -218,9 +242,9 @@ footer { color: var(--ink2); font-size: 14px; border-top: 1px solid var(--grid);
     return Object.assign({
       paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)',
       font: { family: 'system-ui, -apple-system, Segoe UI, sans-serif', color: css('--ink'), size: 13 },
-      margin: { l: 64, r: 16, t: 36, b: 54 },
+      margin: mob({ l: 64, r: 16, t: 36, b: 54 }, { l: 62, r: 10, t: 36, b: 50 }),
       hoverlabel: { bgcolor: css('--surface'), bordercolor: css('--axis'), font: { color: css('--ink') } },
-      showlegend: false
+      showlegend: false, dragmode: mob('zoom', false)   // on phones a swipe over a chart scrolls the page
     }, extra);
   }
   function ax(extra = {}) {
@@ -228,6 +252,10 @@ footer { color: var(--ink2); font-size: 14px; border-top: 1px solid var(--grid);
       tickfont: { color: css('--ink2') }, title: { font: { color: css('--ink2') } } }, extra);
   }
   const cfg = { displayModeBar: false, responsive: true };
+  // phones: charts drawn with draw() are redrawn when the screen crosses this width (rotating, resizing)
+  const phone = matchMedia('(max-width: 640px)'), small = () => phone.matches;
+  const mob = (desktop, mobile) => small() ? mobile : desktop;
+  const draws = [], draw = fn => { draws.push(fn); fn(); };
   const hoverRound = r => `<b>${r.state}</b> · house ${r.round}<br>${r.address || ''}<br>` +
       `Guess ${moneyFull(r.guess)} · Actual ${moneyFull(r.actual)}<br>${ratioTxt(r.ratio)} · ${r.points} pts`;
 
@@ -255,6 +283,7 @@ footer { color: var(--ink2); font-size: 14px; border-top: 1px solid var(--grid);
     const marker = { size: 9, color, opacity: 0.8, line: { color: css('--surface'), width: 1.5 } };
     const pts = { type: 'scatter', mode: 'markers', marker, text: R.map(hoverRound), hoverinfo: 'text',
                   customdata: R.map(yt) };
+    const xTicks = logTicks.filter((_, i) => !small() || i % 2 === 0);   // every other price on phones
     let traces, layout, stats, xr = [Math.log10(lo), Math.log10(hi)];
     const grid = Array.from({ length: 50 }, (_, i) => 10 ** (xr[0] + (xr[1] - xr[0]) * i / 49));
     if (view === 'ratio') {
@@ -265,7 +294,7 @@ footer { color: var(--ink2); font-size: 14px; border-top: 1px solid var(--grid);
         Object.assign({ x: xs, y: R.map(r => r.ratio) }, pts)
       ];
       layout = baseLayout({
-        xaxis: ax({ type: 'log', title: { text: 'Actual listing price' }, tickvals: logTicks, ticktext: logTicks.map(money) }),
+        xaxis: ax({ type: 'log', title: { text: 'Actual listing price' }, tickvals: xTicks, ticktext: xTicks.map(money), tickangle: mob('auto', 0) }),
         yaxis: ax({ type: 'log', title: { text: 'Guess ÷ actual' }, tickvals: [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4],
                     ticktext: ['¼×', '½×', '0.75×', '1×', '1.5×', '2×', '3×', '4×'] }),
         annotations: [
@@ -281,7 +310,7 @@ footer { color: var(--ink2); font-size: 14px; border-top: 1px solid var(--grid);
         { x: grid, y: fit, mode: 'lines', line: { color: css('--s2'), width: 2.5 }, hoverinfo: 'skip' },
         Object.assign({ x: xs, y: R.map(r => r.guess) }, pts)
       ];
-      const t = { type: 'log', tickvals: logTicks, ticktext: logTicks.map(money) };
+      const t = { type: 'log', tickvals: xTicks, ticktext: xTicks.map(money), tickangle: mob('auto', 0) };
       layout = baseLayout({ xaxis: ax(Object.assign({ title: { text: 'Actual listing price' }, range: xr }, t)),
                             yaxis: ax(Object.assign({ title: { text: 'Hat Films guess' }, range: xr }, t)) });
       stats = [['R²', G.loglog.r2.toFixed(3)], ['Slope', `${G.loglog.slope.toFixed(2)} (95% CI ${G.loglog.slope_lo.toFixed(2)}–${G.loglog.slope_hi.toFixed(2)})`],
@@ -292,7 +321,7 @@ footer { color: var(--ink2); font-size: 14px; border-top: 1px solid var(--grid);
         { x: [0, hi], y: [G.linear.intercept, G.linear.intercept + G.linear.slope * hi], mode: 'lines', line: { color: css('--s2'), width: 2.5 }, hoverinfo: 'skip' },
         Object.assign({ x: xs, y: R.map(r => r.guess) }, pts)
       ];
-      layout = baseLayout({ xaxis: ax({ title: { text: 'Actual listing price' }, tickprefix: '$', rangemode: 'tozero' }),
+      layout = baseLayout({ xaxis: ax({ title: { text: 'Actual listing price' }, tickprefix: '$', rangemode: 'tozero', nticks: mob(0, 4), tickangle: mob('auto', 0) }),
                             yaxis: ax({ title: { text: 'Hat Films guess' }, tickprefix: '$', rangemode: 'tozero' }) });
       stats = [['R²', G.linear.r2.toFixed(3)], ['Slope', G.linear.slope.toFixed(2)],
                ['Note', 'dominated by the few multi-million-dollar homes']];
@@ -326,27 +355,29 @@ footer { color: var(--ink2); font-size: 14px; border-top: 1px solid var(--grid);
 
   // ---------- tiers ----------
   const tierNames = S.tiers.map(t => `${t.tier}<br><span style="font-size:11px">n=${t.n}</span>`);
+  // phones have no room beside the bars, so the value goes under the label instead
+  const under = (name, n, ratio) => `${name} <span style="font-size:11px">(${n})</span><br><b>${ratioTxt(ratio)}</b>`;
   const tierBias = S.tiers.map(t => t.geo_mean_ratio);
-  Plotly.react('tierBias', [{
-    type: 'bar', orientation: 'h', y: tierNames, x: tierBias.map(r => Math.log2(r)),
+  draw(() => Plotly.react('tierBias', [{
+    type: 'bar', orientation: 'h', y: mob(tierNames, S.tiers.map(t => under(t.tier, t.n, t.geo_mean_ratio))), x: tierBias.map(r => Math.log2(r)),
     marker: { color: tierBias.map(r => r >= 1 ? css('--over') : css('--under')) },
-    text: tierBias.map(ratioTxt), textposition: 'auto', insidetextfont: { color: '#fff' }, cliponaxis: false,
+    text: tierBias.map(ratioTxt), textposition: mob('auto', 'none'), insidetextfont: { color: '#fff' }, cliponaxis: false,
     hovertext: S.tiers.map(t => `${t.tier}: typical guess ${ratioTxt(t.geo_mean_ratio)}<br>${pct(t.share_over)} of guesses too high · n=${t.n}`),
     hoverinfo: 'text'
   }], baseLayout({
-    title: { text: 'Typical guess vs. actual', font: { size: 14 } }, margin: { l: 110, r: 70, t: 40, b: 40 },
-    xaxis: ax({ zeroline: true, zerolinewidth: 2, tickvals: [-1, -0.585, 0, 0.585, 1], ticktext: ['½×', '⅔×', '1×', '1.5×', '2×'],
+    title: { text: 'Typical guess vs. actual', font: { size: 14 } }, margin: mob({ l: 110, r: 70, t: 40, b: 40 }, { l: 112, r: 10, t: 40, b: 40 }),
+    xaxis: ax({ tickangle: 0, zeroline: true, zerolinewidth: 2, tickvals: mob([-1, -0.585, 0, 0.585, 1], [-1, 0, 1]), ticktext: mob(['½×', '⅔×', '1×', '1.5×', '2×'], ['½×', '1×', '2×']),
                 range: [-Math.max(1, ...tierBias.map(r => Math.abs(Math.log2(r)))) * 1.6, Math.max(1, ...tierBias.map(r => Math.abs(Math.log2(r)))) * 1.6] }),
     yaxis: ax({ autorange: 'reversed' }), bargap: 0.45
-  }), cfg);
-  Plotly.react('tierPoints', [{
+  }), cfg));
+  draw(() => Plotly.react('tierPoints', [{
     type: 'bar', orientation: 'h', y: tierNames, x: S.tiers.map(t => t.mean_points),
     marker: { color: css('--s1') }, text: S.tiers.map(t => Math.round(t.mean_points)), textposition: 'outside', cliponaxis: false,
     hovertext: S.tiers.map(t => `${t.tier}: ${Math.round(t.mean_points)} avg pts · median miss ${pct(t.median_abs_pct_err)}`), hoverinfo: 'text'
   }], baseLayout({
-    title: { text: 'Average points', font: { size: 14 } }, margin: { l: 110, r: 40, t: 40, b: 40 },
+    title: { text: 'Average points', font: { size: 14 } }, margin: mob({ l: 110, r: 40, t: 40, b: 40 }, { l: 90, r: 30, t: 40, b: 40 }),
     xaxis: ax({ range: [0, 1000] }), yaxis: ax({ autorange: 'reversed' }), bargap: 0.45
-  }), cfg);
+  }), cfg));
   const bestTier = [...S.tiers].sort((a, b) => b.mean_points - a.mean_points)[0];
   document.getElementById('tierFinding').innerHTML =
     `<b>${cheapest.geo_mean_ratio > 1 && dearest.geo_mean_ratio < 1 ? 'Yes.' : 'Partly.'}</b>
@@ -357,26 +388,30 @@ footer { color: var(--ink2); font-size: 14px; border-top: 1px solid var(--grid);
 
   // ---------- map & regions ----------
   const st = S.states;
-  Plotly.react('map', [{
+  draw(() => Plotly.react('map', [{
     type: 'choropleth', locationmode: 'USA-states', locations: st.map(s => s.abbr), z: st.map(s => s.mean_points),
     zmin: 400, zmax: 950,
     colorscale: [[0, '#cce3fd'], [0.25, '#84b9f3'], [0.5, '#338ced'], [0.75, '#1b64be'], [1, '#0e3d7e']],
     marker: { line: { color: css('--surface'), width: 1.5 } },
-    colorbar: { title: { text: 'Avg pts', font: { color: css('--ink2') } }, tickfont: { color: css('--ink2') }, thickness: 12, len: 0.7 },
+    colorbar: { title: { text: 'Avg pts', font: { color: css('--ink2') } }, tickfont: { color: css('--ink2') }, thickness: 12, len: 0.7,
+                ...mob({}, { orientation: 'h', len: 0.9, x: 0.5, y: -0.02, yanchor: 'top', title: { text: 'Average points', side: 'top', font: { color: css('--ink2') } } }) },
     text: st.map(s => `<b>${s.state}</b><br>${Math.round(s.mean_points)} avg pts · ${s.n} houses` +
                       (s.episodes > 1 ? ` (${s.episodes} episodes)` : '') +
                       `<br>Typical guess ${ratioTxt(s.geo_mean_ratio)}<br>Median listing ${money(s.median_actual)}`),
     hoverinfo: 'text'
   }], baseLayout({
-    margin: { l: 0, r: 0, t: 10, b: 0 },
+    margin: mob({ l: 0, r: 0, t: 10, b: 0 }, { l: 0, r: 0, t: 0, b: 60 }),
     geo: { scope: 'usa', bgcolor: 'rgba(0,0,0,0)', lakecolor: 'rgba(0,0,0,0)', showlakes: false,
            landcolor: css('--mid'), subunitcolor: css('--surface'), showland: true }
-  }), cfg);
+  }), cfg));
 
   function drawRegions(level) {
     const rows = (level === 'region' ? S.regions : S.divisions).slice().sort((a, b) => a.mean_points - b.mean_points);
     const names = rows.map(r => `${r[level]} <span style="font-size:11px">(${r.n})</span>`);
-    const left = level === 'region' ? 110 : 170;
+    const left = mob(level === 'region' ? 110 : 170, level === 'region' ? 104 : 156);
+    // phones: nine two-line labels need a taller chart
+    const tall = mob('', level === 'region' ? '' : '470px');
+    ['regionPoints', 'regionBias'].forEach(id => { document.getElementById(id).style.height = tall; });
     Plotly.react('regionPoints', [{
       type: 'bar', orientation: 'h', y: names, x: rows.map(r => r.mean_points), marker: { color: css('--s1') },
       error_x: level === 'region' ? { type: 'data', array: rows.map(r => 1.96 * r.se_points), color: css('--ink2'), thickness: 1.5, width: 0 } : undefined,
@@ -384,16 +419,17 @@ footer { color: var(--ink2); font-size: 14px; border-top: 1px solid var(--grid);
       hovertext: rows.map(r => `${r[level]}: ${Math.round(r.mean_points)} avg pts<br>${r.states} states · ${r.n} houses<br>median miss ${pct(r.median_abs_pct_err)}`),
       hoverinfo: 'text'
     }], baseLayout({ title: { text: 'Average points' + (level === 'region' ? ' (±95% CI)' : ''), font: { size: 14 } },
-      margin: { l: left, r: 20, t: 40, b: 40 }, xaxis: ax({ range: [0, 1000] }), bargap: 0.4 }), cfg);
+      margin: { l: left, r: 20, t: 40, b: 40 }, xaxis: ax({ range: [0, 1000], tickangle: mob('auto', 0), tickvals: mob(undefined, [0, 500, 1000]) }), bargap: 0.4 }), cfg);
     const lr = rows.map(r => Math.log2(r.geo_mean_ratio)), m = Math.max(0.6, ...lr.map(Math.abs)) * 1.3;
     Plotly.react('regionBias', [{
-      type: 'bar', orientation: 'h', y: names, x: lr,
+      type: 'bar', orientation: 'h', y: mob(names, rows.map(r => under(r[level], r.n, r.geo_mean_ratio))), x: lr,
       marker: { color: rows.map(r => r.geo_mean_ratio >= 1 ? css('--over') : css('--under')) },
-      text: rows.map(r => ratioTxt(r.geo_mean_ratio)), textposition: 'outside', cliponaxis: false,
+      text: rows.map(r => ratioTxt(r.geo_mean_ratio)), textposition: mob('outside', 'none'), cliponaxis: false,
       hovertext: rows.map(r => `${r[level]}: typical guess ${ratioTxt(r.geo_mean_ratio)}`), hoverinfo: 'text'
     }], baseLayout({ title: { text: 'Typical guess vs. actual', font: { size: 14 } },
-      margin: { l: left, r: 70, t: 40, b: 40 }, bargap: 0.4,
-      xaxis: ax({ range: [-m, m], zeroline: true, zerolinewidth: 2, tickvals: [-1, -0.585, 0, 0.585, 1], ticktext: ['½×', '⅔×', '1×', '1.5×', '2×'] }) }), cfg);
+      margin: { l: left, r: mob(70, 10), t: 40, b: 40 }, bargap: 0.4,
+      xaxis: ax({ range: [-m, m], zeroline: true, zerolinewidth: 2, tickvals: mob([-1, -0.585, 0, 0.585, 1], [-0.585, 0, 0.585]), ticktext: mob(['½×', '⅔×', '1×', '1.5×', '2×'], ['⅔×', '1×', '1.5×']) }) }), cfg);
+    ['regionPoints', 'regionBias'].forEach(id => Plotly.Plots.resize(id));
   }
   drawRegions('region');
   document.querySelectorAll('[data-geo]').forEach(b => b.addEventListener('click', () => {
@@ -413,38 +449,40 @@ footer { color: var(--ink2); font-size: 14px; border-top: 1px solid var(--grid);
   // ---------- learning ----------
   const E = S.episodes;
   const eFit = [E[0].episode, E[E.length - 1].episode];
-  Plotly.react('episodeChart', [
+  // phones: 30-odd state labels overlap, so only the three best and the worst are named
+  const byPts = E.slice().sort((a, b) => b.mean_points - a.mean_points), named = new Set([...byPts.slice(0, 3), ...byPts.slice(-1)]);
+  draw(() => Plotly.react('episodeChart', [
     { type: 'scatter', mode: 'lines', x: E.map(e => e.episode), y: E.map(e => e.mean_points), line: { color: css('--axis'), width: 1.5 }, hoverinfo: 'skip' },
     { type: 'scatter', mode: 'lines', x: eFit, y: eFit.map(x => T.episode_mean.intercept + T.episode_mean.slope * x), line: { color: css('--s2'), width: 2.5 }, hoverinfo: 'skip' },
     { type: 'scatter', mode: 'markers+text', x: E.map(e => e.episode), y: E.map(e => e.mean_points),
-      text: E.map(e => e.abbr), textposition: 'top center', textfont: { size: 10, color: css('--ink2') },
+      text: E.map(e => mob(e.abbr, named.has(e) ? e.abbr : '')), textposition: 'top center', textfont: { size: mob(10, 12), color: css('--ink2') },
       marker: { size: 10, color: css('--s1'), line: { color: css('--surface'), width: 2 } },
       hovertext: E.map(e => `<b>Ep ${e.episode}: ${e.state}</b> (${e.upload_date})<br>${e.title}<br>${Math.round(e.mean_points)} avg pts · ${e.total_points} total`),
       hoverinfo: 'text' }
   ], baseLayout({ title: { text: 'Average points per episode', font: { size: 14 } },
-    xaxis: ax({ title: { text: 'Episode # (in upload order)' }, dtick: 2 }), yaxis: ax({ title: { text: 'Avg points' }, range: [0, 1050] }) }), cfg);
+    xaxis: ax({ title: { text: 'Episode # (in upload order)' }, dtick: mob(2, 5), tick0: 0, tickangle: mob('auto', 0) }), yaxis: ax({ title: { text: 'Avg points' }, range: [0, 1050] }) }), cfg));
   document.getElementById('episodeStats').innerHTML =
     `<span>Trend: <b>${T.episode_mean.slope >= 0 ? '+' : ''}${T.episode_mean.slope.toFixed(1)} pts per episode</b></span>
      <span>R² <b>${T.episode_mean.r2.toFixed(2)}</b></span><span><b>${pfmt(T.episode_mean.p)}</b></span>
      <span>First half avg <b>${Math.round(T.halves.find(h => h.half === 'First half').mean_points)}</b> → second half <b>${Math.round(T.halves.find(h => h.half === 'Second half').mean_points)}</b> (${pfmt(T.halves_p)})</span>`;
 
   const RD = S.rounds;
-  Plotly.react('roundChart', [{
+  draw(() => Plotly.react('roundChart', [{
     type: 'bar', x: RD.map(r => 'House ' + r.round), y: RD.map(r => r.mean_points), marker: { color: css('--s1') },
     error_y: { type: 'data', array: RD.map(r => 1.96 * r.se), color: css('--ink2'), thickness: 1.5, width: 0 },
     hovertext: RD.map(r => `House ${r.round}: ${Math.round(r.mean_points)} avg pts (n=${r.n})<br>median miss ${pct(r.median_abs_pct_err)}`), hoverinfo: 'text'
-  }], baseLayout({ title: { text: 'Within an episode: points by house order (±95% CI)', font: { size: 14 } },
-    yaxis: ax({ range: [0, 1000] }), xaxis: ax(), bargap: 0.45 }), cfg);
+  }], baseLayout({ title: { text: mob('Within an episode: points by house order (±95% CI)', 'Points by house order (±95% CI)'), font: { size: 14 } },
+    yaxis: ax({ range: [0, 1000] }), xaxis: ax(mob({}, { tickvals: RD.map(r => 'House ' + r.round), ticktext: RD.map(r => String(r.round)), tickangle: 0, title: { text: 'House within the episode' } })), bargap: 0.45 }), cfg));
   document.getElementById('roundStats').innerHTML =
     `<span>Per-house trend (controlling for episode): <b>${T.round.slope >= 0 ? '+' : ''}${T.round.slope.toFixed(1)} pts</b></span><span><b>${pfmt(T.round.p)}</b></span>`;
 
   // cumulative / rolling average across all rounds in order
   const win = 15, roll = R.map((_, i) => { const s = R.slice(Math.max(0, i - win + 1), i + 1); return s.reduce((a, r) => a + r.points, 0) / s.length; });
-  Plotly.react('cumChart', [
+  draw(() => Plotly.react('cumChart', [
     { type: 'scatter', mode: 'markers', x: R.map((_, i) => i + 1), y: R.map(r => r.points), marker: { size: 5, color: css('--axis') }, text: R.map(hoverRound), hoverinfo: 'text' },
     { type: 'scatter', mode: 'lines', x: R.map((_, i) => i + 1), y: roll, line: { color: css('--s1'), width: 2.5 }, hoverinfo: 'skip' }
-  ], baseLayout({ title: { text: `Every house in order, ${win}-house rolling average`, font: { size: 14 } },
-    xaxis: ax({ title: { text: 'House # (overall)' } }), yaxis: ax({ range: [-20, 1020] }) }), cfg);
+  ], baseLayout({ title: { text: mob(`Every house in order, ${win}-house rolling average`, `Every house, ${win}-house average`), font: { size: 14 } },
+    xaxis: ax({ title: { text: 'House # (overall)' } }), yaxis: ax({ range: [-20, 1020] }) }), cfg));
 
   const epTxt = sig(T.episode_mean.p)
     ? (T.episode_mean.slope > 0 ? `<b>Yes, slowly.</b> Their per-episode average is rising by about ${T.episode_mean.slope.toFixed(1)} points per episode (${pfmt(T.episode_mean.p)}).`
@@ -488,7 +526,25 @@ footer { color: var(--ink2); font-size: 14px; border-top: 1px solid var(--grid);
   // clicking a scatter point opens the video at the reveal
   drawScatter(scatterView);
   document.getElementById('scatterChart').on('plotly_click', ev => {
-    const u = ev.points[0].customdata; if (u) window.open(u, '_blank', 'noopener');
+    const u = ev.points[0].customdata;
+    if (small()) return;   // phones show a link under the chart instead (below)
+    if (u) window.open(u, '_blank', 'noopener');
+  });
+
+  // phones: pop-up labels vanish as soon as a finger lifts, so a tap writes the details under the chart
+  document.querySelectorAll('.chart').forEach(el => {
+    const note = document.createElement('p'); note.className = 'tapnote'; note.setAttribute('aria-live', 'polite');
+    note.textContent = `Tap a ${{ scatterChart: 'dot', episodeChart: 'dot', cumChart: 'dot', map: 'state' }[el.id] || 'bar'} for details.`;
+    el.after(note);
+    el.on('plotly_click', ev => {
+      const pt = ev.points[0], html = pt.hovertext || pt.text; if (!small() || !html) return;
+      note.innerHTML = html + (el.id === 'scatterChart' && pt.customdata ? `<br><a href="${pt.customdata}" target="_blank" rel="noopener">Watch the reveal ▶</a>` : '');
+    });
+  });
+
+  phone.addEventListener('change', () => {
+    draws.forEach(fn => fn()); drawScatter(scatterView);
+    drawRegions(document.querySelector('[data-geo][aria-pressed="true"]').dataset.geo);
   });
 
   // ---------- theme toggle (redraws charts with the new tokens) ----------
